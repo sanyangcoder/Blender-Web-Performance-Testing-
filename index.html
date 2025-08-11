@@ -1,0 +1,193 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>GLB Viewer — Blender-style UI + Bones & Empties + Materials + Animation</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Sidebar -->
+  <div id="sidebar" aria-hidden="false">
+    <div id="sidebar-top">
+      <div id="sidebar-title"><span class="dot"></span><span style="font-size:12px">GLB Viewer</span></div>
+    </div>
+    <div id="sidebar-body">
+      <div class="sidebar-section">
+        <div class="section-header" data-section="transform"><span class="label">Transform</span><span class="chev">?</span></div>
+        <div class="section-content" data-content="transform">
+          <div class="control-row">
+            <button id="resetBtn" class="ctrl">Reset Transform</button>
+          </div>
+          <div class="control-row">
+            <button id="toggleWireframeBtn" class="ctrl small">Toggle Wireframe</button>
+            <button id="toggleGridBtn" class="ctrl small">Toggle Grid</button>
+          </div>
+          <div style="height:6px"></div>
+          <div class="instructions">
+            <b>G</b> = Move &nbsp; <b>R</b> = Rotate &nbsp; <b>S</b> = Scale<br>
+            Hold <b>Shift</b> to disable snapping while transforming.<br>
+            <b>Shift + A</b> to open Add Menu.
+          </div>
+        </div>
+      </div>
+      <div class="sidebar-section">
+        <div class="section-header" data-section="lighting"><span class="label">Lighting</span><span class="chev">?</span></div>
+        <div class="section-content" data-content="lighting">
+          <div class="control-row">
+            <label style="font-size:12px;width:100%">Main Point Light Color</label>
+          </div>
+          <div class="control-row">
+            <input type="color" id="lightColor" value="#ffccaa">
+          </div>
+          <div class="control-row">
+            <button id="toggleSpotlightsBtn" class="ctrl small">Toggle Spotlights</button>
+            <button id="toggleAreaLightsBtn" class="ctrl small">Toggle Area Lights</button>
+          </div>
+          <div style="height:6px"></div>
+          <div class="instructions">Drag the glowing spheres in the scene to move lights. Spawn lights with <b>Shift+A</b>.</div>
+        </div>
+      </div>
+      <div class="sidebar-section">
+        <div class="section-header" data-section="materials"><span class="label">Materials</span><span class="chev">?</span></div>
+        <div class="section-content" data-content="materials">
+          <div class="control-row">
+            <label style="font-size:12px;width:100%">Base Color</label>
+          </div>
+          <div class="control-row">
+            <input type="color" id="materialColor" value="#999999">
+          </div>
+          <div class="control-row">
+            <label style="font-size:12px;width:100%">Roughness: <span id="roughnessValue">0.6</span></label>
+          </div>
+          <div class="control-row">
+            <input type="range" id="roughnessSlider" min="0" max="1" step="0.01" value="0.6">
+          </div>
+          <div class="control-row">
+            <label style="font-size:12px;width:100%">Metalness: <span id="metalnessValue">0.2</span></label>
+          </div>
+          <div class="control-row">
+            <input type="range" id="metalnessSlider" min="0" max="1" step="0.01" value="0.2">
+          </div>
+          <div class="control-row">
+            <input type="file" id="textureInput" accept="image/*">
+          </div>
+          <div class="control-row">
+            <button id="resetMaterialBtn" class="ctrl">Reset Material</button>
+          </div>
+          <div style="height:6px"></div>
+          <div class="instructions">
+            Select a mesh to modify its material.<br>
+            Upload an image for texture or adjust color, roughness, and metalness.<br>
+            Drop an image file anywhere to apply as texture.
+          </div>
+        </div>
+      </div>
+      <div class="sidebar-section">
+        <div class="section-header" data-section="scene"><span class="label">Scene / Bones</span><span class="chev">?</span></div>
+        <div class="section-content" data-content="scene">
+          <div class="control-row">
+            <button id="toggleSkeletonBtn" class="ctrl">Toggle Skeleton Helpers</button>
+          </div>
+          <div class="control-row">
+            <button id="toggleBoneBallsBtn" class="ctrl small">Toggle Bone Handles</button>
+            <button id="toggleEmptyAxesBtn" class="ctrl small">Toggle Empty Axes</button>
+          </div>
+          <div style="height:6px"></div>
+          <div class="instructions">
+            Drop a <b>.glb</b> or <b>image</b> anywhere to add to the scene or apply as texture.<br>
+            Skeletons (bones) will show helper lines + small handles for selection.<br>
+            "Empties" are shown as small axes helpers and can be selected/moved.
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="sidebar-footer">Blender-style UI • Bones & Empties • Materials • Animation • Drag lights</div>
+  </div>
+  <!-- Animation Panel (Bottom) -->
+  <div id="animation-panel" aria-hidden="false">
+    <div id="animation-panel-header" class="section-header" data-section="animation"><span class="label">Animation</span><span class="chev">?</span></div>
+    <div id="animation-panel-content" class="section-content" data-content="animation">
+      <div class="control-row">
+        <label style="font-size:12px;width:100%">Current Frame: <span id="currentFrameValue">0</span></label>
+        <input type="range" id="frameSlider" min="0" max="100" step="1" value="0" style="width:60%">
+      </div>
+      <div class="control-row">
+        <button id="setKeyframeBtn" class="ctrl small">Set Keyframe</button>
+        <button id="deleteKeyframeBtn" class="ctrl small">Delete Keyframe</button>
+        <button id="playPauseBtn" class="ctrl small">Play</button>
+        <button id="toggleLoopBtn" class="ctrl small">Loop: Off</button>
+      </div>
+      <div class="control-row">
+        <label style="font-size:12px">Frame:</label>
+        <input type="number" id="frameInput" min="0" max="100" value="0">
+        <button id="goToFrameBtn" class="ctrl small">Go</button>
+      </div>
+      <div class="instructions">
+        Select an object to animate.<br>
+        Use <b>Set Keyframe</b> to save position/rotation/scale at the current frame.<br>
+        <b>Play</b> to animate, <b>Loop</b> to repeat animation.<br>
+        Adjust frame with slider or input.
+      </div>
+    </div>
+  </div>
+  <!-- Floating handle outside sidebar -->
+  <button id="sidebar-handle" title="Toggle sidebar">?</button>
+  <!-- Add Menu -->
+  <div id="addMenu" role="menu" aria-hidden="true">
+    <div data-type="cube">Add Cube</div>
+    <div data-type="cone">Add Cone</div>
+    <div data-type="sphere">Add Sphere</div>
+    <div data-type="pointlight">Add Point Light</div>
+    <div data-type="spotlight">Add Spot Light</div>
+    <div data-type="arealight">Add Area Light</div>
+  </div>
+  <!-- Dropzone -->
+  <div id="dropzone">Drop your .glb or image file here</div>
+  <!-- Three.js libs -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.120.1/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.120.1/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.120.1/examples/js/controls/TransformControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.120.1/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.120.1/examples/js/lights/RectAreaLightUniformsLib.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
